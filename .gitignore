@@ -11,6 +11,7 @@
 !/vault.js
 !/profiles.js
 !/server.js
+!/duel.js
 !/img/
 !/README.md
 !/favicon-32.png
@@ -32,3 +33,5 @@
 !/data/server.enc.json
 !/data/dimension.enc.json
 !/data/power.enc.json
+# Alliance Duel tab: encrypted bundle only (scripts/duel.py).
+!/data/duel.enc.json

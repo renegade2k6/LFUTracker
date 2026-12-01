@@ -57,6 +57,7 @@
         <a href="#profiles" data-nav="profiles"><svg class="icon" data-lucide="contact"></svg>Commanders</a>
         <a href="#server" data-nav="server"><svg class="icon" data-lucide="server"></svg>Homeworld 21</a>
         <a href="#dimension" data-nav="dimension"><svg class="icon" data-lucide="orbit"></svg>Dimension</a>
+        <a href="#duel" data-nav="duel"><svg class="icon" data-lucide="swords"></svg>Alliance Duel</a>
       </nav>
     </aside>
     <header class="topbar">
@@ -90,6 +91,7 @@
 <script src="vault.js"></script>
 <script src="profiles.js"></script>
 <script src="server.js"></script>
+<script src="duel.js"></script>
 <script>
 let STATE = { alliances: [], history: {}, mergeReport: null, peaks: new Map() };
 let playerTracking = {records: {}, saved: true, conflicts: new Set()};
@@ -343,6 +345,7 @@ function onSearch(q) {
   const h = location.hash;
   if (typeof Profiles !== "undefined" && Profiles.owns(h)) { Profiles.search(q); return; }
   if (typeof Server !== "undefined" && Server.owns(h)) { Server.search(q); return; }
+  if (typeof Duel !== "undefined" && Duel.owns(h)) { Duel.search(q); return; }
   if (h === "#all-alliances" || h === "#all-players") { directoryState.query = q; renderDirectoryRows(); return; }
   const raw = q.trim();
   q = Directory.fold(q);
@@ -710,6 +713,7 @@ function render() {
   if (location.hash === "#all-players") { location.hash = "#profiles"; return; }   // the All Players tab is retired; Profiles replaces it
   if (typeof Profiles !== "undefined" && Profiles.owns(location.hash)) return Profiles.render();
   if (typeof Server !== "undefined" && Server.owns(location.hash)) return Server.render();
+  if (typeof Duel !== "undefined" && Duel.owns(location.hash)) return Duel.render();
   if (SAMPLE_MODE) return renderSample();
   if (trackedAlliances !== STATE.alliances) {
     let storage;
@@ -855,7 +859,7 @@ async function startFull(unlocked) {
   STATE.mergeReport = merged.report;
   STATE.peaks = Directory.peaks(unlocked.playerPeaks, leaderboard);
   document.getElementById("topMeta").innerHTML = `${meta ? `Updated ${esc(relTime(meta.generatedAtUtc))} · ` : ""}${powerStale ? 'Commander power data is from an older build · ' : ""}<button type="button" class="lock-button" onclick="lockSite()">Lock</button>`;
-  if (!((typeof Profiles !== "undefined" && Profiles.owns(location.hash)) || (typeof Server !== "undefined" && Server.owns(location.hash)))) location.hash = "";  // keep shared Profiles/Server links
+  if (!((typeof Profiles !== "undefined" && Profiles.owns(location.hash)) || (typeof Server !== "undefined" && Server.owns(location.hash)) || (typeof Duel !== "undefined" && Duel.owns(location.hash)))) location.hash = "";  // keep shared Profiles/Server/Duel links
   render();
 }
 
