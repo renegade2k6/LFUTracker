@@ -34,8 +34,15 @@ const DataMerge = (() => {
         for (const [when, power] of points || []) if (time(when) !== null) obs.history.push({allianceId: id, at: time(when), power, source});
     }
     if (at(p) !== null) {
+      // Player rows carry only tag + name. Resolve them to an id through the alliance rows (same season board) so a renamed
+      // alliance is not mistaken for a new one; an ambiguous name stays unresolved (null) and falls back to name matching.
+      const ids = new Map();
+      if (a && Array.isArray(a.rows)) for (const r of a.rows) if (r && r.allianceId) {
+        const k = nameKey(r.abbr, r.name);
+        ids.set(k, ids.has(k) && ids.get(k) !== String(r.allianceId) ? null : String(r.allianceId));
+      }
       for (const r of p.rows) if (r && r.uid) obs.players.push({uid: String(r.uid), name: r.name, power: r.power, originServerId: r.serverId,
-        rank: r.rank, allianceAbbr: r.abbr, allianceName: r.allianceName, at: at(p), source});
+        rank: r.rank, allianceId: ids.get(nameKey(r.abbr, r.allianceName)) || undefined, allianceAbbr: r.abbr, allianceName: r.allianceName, at: at(p), source});
     }
     return obs;
   }
@@ -84,6 +91,7 @@ const DataMerge = (() => {
           leaderName: o.leaderName ?? null, fightPower: o.power == null ? null : String(o.power),
           fightPowerSource: o.source, fightPowerAtUtc: iso(o.at)}, o.at, o.source);
       } else if (o.at > allianceTime(a)) {
+        index(a);                                  // keep the previous tag/name as an alias for name-only player rows
         Object.assign(a, {name: o.name ?? a.name, abbr: o.abbr ?? a.abbr, level: o.level ?? a.level,
           leaderName: o.leaderName ?? a.leaderName, updatedAtUtc: iso(o.at)});
         if (o.power != null) Object.assign(a, {fightPower: String(o.power), fightPowerSource: o.source, fightPowerAtUtc: iso(o.at)});
