@@ -15,6 +15,7 @@ const DataMerge = (() => {
   // A live reading (commander popup / Commander CP list) is the in-game figure; the roster number can leave buffs out.
   // A live reading is never replaced by a roster/season one, however old. Mirrors note_power() in profiles.py.
   const LIVE_SOURCES = new Set(['commander-popup', 'commander-cp']);
+  const LIVE_GRACE_MS = 24 * 3600 * 1000;
   const memberTime = (a, m) => time(m.capturedAtUtc) ?? time(a.capturedAtUtc) ?? -Infinity;
   // When a complete, ownership-verified Members-list capture was taken (null if the alliance has none).
   const verifiedRosterTime = a => String(a.captureSource ?? '').toLowerCase() === 'al.rank' && a.ownershipVerified === true && a.rosterComplete === true
@@ -133,10 +134,11 @@ const DataMerge = (() => {
         const mt = memberTime(found.a, found.m);
         const oLive = LIVE_SOURCES.has(o.source), curLive = LIVE_SOURCES.has(found.m.powerSource);
         const pt = time(found.m.powerAtUtc) ?? mt;
-        // A live reading beats a roster/season one however old; live vs live and roster vs roster: newest wins.
-        const powerWins = oLive ? (!curLive || o.at > pt) : (!curLive && o.at > mt);
+        // Live vs live and roster vs roster: newest wins. A roster/season reading within 24 h AFTER a live one does not replace it
+        // (the roster lags); after that the newest reading wins, so an old live figure never outlives fresh roster data.
+        const powerWins = oLive ? (curLive ? o.at > pt : o.at > pt - LIVE_GRACE_MS) : (curLive ? o.at > pt + LIVE_GRACE_MS : o.at > mt);
         if (o.at > mt || powerWins) {
-          const keepLive = !oLive && curLive;       // newer roster after a live reading: update the listing, keep the live power
+          const keepLive = !oLive && curLive && !powerWins;       // roster within 24 h after a live reading: update the listing, keep the live power
           const base = keepLive ? {name: o.name, capturedAtUtc: iso(o.at)} : {...fields, powerAtUtc: iso(o.at)};
           Object.assign(found.m, {...base, name: o.name ?? found.m.name, originServerId: o.originServerId ?? found.m.originServerId});
           // A live reading older than the listing replaces the power only: the listing keeps the roster's time, or the "newest
