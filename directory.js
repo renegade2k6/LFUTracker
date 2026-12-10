@@ -23,6 +23,30 @@ const Directory = (() => {
      (the same number the alliance page shows); otherwise the game's own summary count. */
   const memberCount = a => a.rosterComplete === true && Array.isArray(a.members)
     ? a.members.filter(m => !m.movedToAllianceId).length : a.curMember ?? null;
+  /* Origin server -> Homeworld number. Only servers confirmed in-game are listed; add more as they are checked. */
+  const HOMEWORLDS = {46: '010', 68: '007'};
+  const homeworld = server => HOMEWORLDS[Number(server)] ?? null;
+  /* An alliance not captured for this many days is "inactive": hidden from the overview by default. The game gives no
+     disband signal, so inactive only means "not seen"; `movedTo` is set when most of its last-known members have since
+     been seen in one other alliance (merge.js marks them movedToAllianceId). */
+  const INACTIVE_DAYS = 30;
+  function status(alliances, now = Date.now(), days = INACTIVE_DAYS) {
+    const out = new Map();
+    for (const a of alliances) {
+      const t = Date.parse(a.updatedAtUtc || a.capturedAtUtc);
+      const ageDays = Number.isFinite(t) ? Math.floor((now - t) / 86400000) : null;
+      const inactive = ageDays != null && ageDays >= days;
+      let movedTo = null;
+      if (inactive) {
+        const members = a.members || [], counts = new Map();
+        members.forEach(m => m.movedToAllianceId && counts.set(m.movedToAllianceId, (counts.get(m.movedToAllianceId) || 0) + 1));
+        const top = [...counts.entries()].sort((x, y) => y[1] - x[1])[0];
+        if (top && top[1] >= 3 && top[1] >= members.length * 0.6) movedTo = {allianceId: top[0], count: top[1], total: members.length};
+      }
+      out.set(a.allianceId, {ageDays, inactive, movedTo});
+    }
+    return out;
+  }
   function records(alliances, kind, peakMap = new Map()) {
     if (kind === 'alliances') return alliances.map(a => ({name: a.name || a.abbr || 'Unknown', abbr: a.abbr || null, server: a.originServerId ?? null, power: a.fightPower ?? null, members: memberCount(a), id: a.allianceId,
       updated: utc(Date.parse(a.updatedAtUtc || a.capturedAtUtc))}));
@@ -66,6 +90,6 @@ const Directory = (() => {
     const value = (r, key) => kind === 'players' && key === 'power' && r.peak != null ? `${r.power ?? ''} (${r.peak})`.trim() : r[key];
     return '\uFEFF' + [cols.map(c => c[1]), ...rows.map(r => cols.map(c => value(r, c[0])))].map(r => r.map(cell).join(',')).join('\r\n');
   }
-  return {columns, peaks, records, sorted, csv, clean, fold};
+  return {columns, peaks, records, sorted, csv, clean, fold, homeworld, status, INACTIVE_DAYS};
 })();
 if (typeof module !== 'undefined') module.exports = Directory;

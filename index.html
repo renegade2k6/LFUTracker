@@ -367,6 +367,21 @@ function onSearch(q) {
 }
 window.onSearch = onSearch;
 
+let showInactive = false, statusFor = null, statusMapCache = null;
+function allianceStatus(a) {
+  if (statusFor !== STATE.alliances) { statusMapCache = Directory.status(STATE.alliances); statusFor = STATE.alliances; }
+  return statusMapCache.get(a.allianceId) || {inactive: false, ageDays: null, movedTo: null};
+}
+function serverLabel(server) {
+  const hw = Directory.homeworld(server);
+  return `Server <b>${esc(server)}</b>${hw ? ` &middot; HW ${esc(hw)}` : ''}`;
+}
+function inactiveHtml(a) {
+  const st = allianceStatus(a);
+  if (!st.inactive) return '';
+  const to = st.movedTo && STATE.alliances.find(x => x.allianceId === st.movedTo.allianceId);
+  return `<span class="movement-detail inactive-note">Inactive &middot; not seen for ${st.ageDays} days${to ? ` &middot; ${st.movedTo.count} of ${st.movedTo.total} members now in [${esc(to.abbr)}] ${esc(to.name)}` : ''}</span>`;
+}
 function renderCardHtml(a, ranking) {
   const rank = ranking.current.get(a.allianceId);
   const memberCount = activeMembers(a).length;
@@ -387,8 +402,9 @@ function renderCardHtml(a, ranking) {
       </div>
       <div class="meta-row">
         <span><b>${memberCount}</b>/${a.maxMember == null ? '—' : esc(a.maxMember)} troops</span>
-        <span>Server <b>${esc(a.originServerId)}</b></span>
+        <span>${serverLabel(a.originServerId)}</span>
       </div>
+      ${inactiveHtml(a)}
       <span class="movement-detail">Updated ${esc(relTime(a.updatedAtUtc || a.capturedAtUtc))}${a.source ? ' · roster not captured yet' : ''}</span>
       ${movementHtml(a.allianceId, ranking)}
       <canvas class="spark" data-alliance="${esc(a.allianceId)}" aria-label="Alliance power history"></canvas>
@@ -400,7 +416,9 @@ function renderCardHtml(a, ranking) {
 let survivorsRun = 0, survivorsRaf = 0;
 function renderList() {
   const ranking = rankingSummary();
-  const sorted = ranking.sorted;
+  const sorted = ranking.sorted.filter(a => !allianceStatus(a).inactive);
+  const inactiveCount = ranking.sorted.length - sorted.length;
+  showInactive = false;
   const totalMembers = Directory.records(STATE.alliances, 'players').length;
   // Count up to the Commanders total once the bundle loads (no visible jump); fall back to the roster count if it can't.
   // A newer render bumps the run id, which cancels any older animation or pending callback (no double writes).
@@ -484,7 +502,7 @@ function renderList() {
 
     <section id="alliances" aria-label="Alliance directory">
       <div class="section-heading"><div><p class="eyebrow">THE FULL PICTURE</p><h2 class="section-title">Alliance directory <span class="count-badge">${sorted.length}</span></h2></div><span class="section-caption">Select an alliance to explore its roster</span></div>
-      <div class="directory-toolbar"><label>Server <select id="serverFilter" onchange="updateDirectory()"><option value="">All servers</option>${Array.from(new Set(sorted.map(a => String(a.originServerId)))).sort((a,b) => Number(a)-Number(b)).map(s => `<option value="${esc(s)}">Server ${esc(s)}</option>`).join('')}</select></label><label>Sort by <select id="directorySort" onchange="updateDirectory()"><option value="power">Highest power</option><option value="members">Most members</option><option value="name">Alliance name</option></select></label><span id="directoryCount" role="status">${sorted.length} alliances</span><div class="view-switch" aria-label="Directory view"><button type="button" aria-label="Card view" aria-pressed="true" onclick="setDirectoryView(false)"><svg class="icon-sm" data-lucide="layout-grid"></svg></button><button type="button" aria-label="List view" aria-pressed="false" onclick="setDirectoryView(true)"><svg class="icon-sm" data-lucide="list"></svg></button></div></div>
+      <div class="directory-toolbar"><label>Server <select id="serverFilter" onchange="updateDirectory()"><option value="">All servers</option>${Array.from(new Set(sorted.map(a => String(a.originServerId)))).sort((a,b) => Number(a)-Number(b)).map(s => `<option value="${esc(s)}">Server ${esc(s)}</option>`).join('')}</select></label><label>Sort by <select id="directorySort" onchange="updateDirectory()"><option value="power">Highest power</option><option value="members">Most members</option><option value="name">Alliance name</option></select></label>${inactiveCount ? `<label class="inactive-toggle"><input type="checkbox" id="showInactive" onchange="showInactive = this.checked; updateDirectory()"> Show inactive (${inactiveCount}, not seen ${Directory.INACTIVE_DAYS}+ days)</label>` : ''}<span id="directoryCount" role="status">${sorted.length} alliances</span><div class="view-switch" aria-label="Directory view"><button type="button" aria-label="Card view" aria-pressed="true" onclick="setDirectoryView(false)"><svg class="icon-sm" data-lucide="layout-grid"></svg></button><button type="button" aria-label="List view" aria-pressed="false" onclick="setDirectoryView(true)"><svg class="icon-sm" data-lucide="list"></svg></button></div></div>
       <div class="grid" id="directoryGrid">${sorted.map(a => renderCardHtml(a, ranking)).join("")}</div>
     </section>
   `;
@@ -515,7 +533,7 @@ function updateDirectory() {
   const ranking = rankingSummary();
   const server = document.getElementById('serverFilter').value;
   const sort = document.getElementById('directorySort').value;
-  const list = ranking.sorted.filter(a => !server || String(a.originServerId) === server);
+  const list = ranking.sorted.filter(a => (showInactive || !allianceStatus(a).inactive) && (!server || String(a.originServerId) === server));
   if (sort === 'name') list.sort((a,b) => String(a.name).localeCompare(String(b.name)));
   if (sort === 'members') list.sort((a,b) => activeMembers(b).length - activeMembers(a).length);
   document.getElementById('directoryGrid').innerHTML = list.map(a => renderCardHtml(a, ranking)).join('') || '<div class="empty">No alliances on this server.</div>';
@@ -569,7 +587,8 @@ function renderDetail(allianceId) {
       <a class="back-btn" href="#"><svg class="icon-sm" data-lucide="arrow-left"></svg>Back</a>
       <div class="detail-title">
         <h2><span class="abbr">${esc(a.abbr)}</span> ${esc(a.name)}</h2>
-        <div class="sub">${a.level == null ? '' : `Level ${esc(a.level)} &middot; `}Server ${esc(a.originServerId)}${a.leaderName ? ` &middot; Leader ${esc(a.leaderName)}` : ''}</div>
+        <div class="sub">${a.level == null ? '' : `Level ${esc(a.level)} &middot; `}Server ${esc(a.originServerId)}${Directory.homeworld(a.originServerId) ? ` (Homeworld ${esc(Directory.homeworld(a.originServerId))})` : ''}${a.leaderName ? ` &middot; Leader ${esc(a.leaderName)}` : ''}</div>
+        ${inactiveHtml(a)}
         <p class="player-history-note">Updated ${esc(relTime(a.updatedAtUtc || a.capturedAtUtc))}${a.source ? ' · Seen on the season leaderboard; open its Members list in-game to capture the full roster.' : ''}</p>
         <div class="chips">
           <span class="chip">Tracked rank <b>${ranking.current.has(allianceId) ? '#' + ranking.current.get(allianceId) : 'Unranked'}</b></span>
