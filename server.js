@@ -120,9 +120,11 @@ const Server = (() => {
     `<img class="sv-ico" src="img/${dir}/${encodeURIComponent(id)}.webp" width="32" height="32" loading="lazy" alt="" title="${esc(label)}" onerror="this.style.display='none'">`;
   // An item icon on a coloured tile with its level on top, like the game's leaderboard. `cls` picks the colours.
   const tile = (dir, id, label, cls, badge, top) => `<span class="sv-tile ${cls}">${icon(dir, id, label)}${top ? `<i>${esc(top)}</i>` : ''}${badge ? `<b>${esc(badge)}</b>` : ''}</span>`;
-  // Gear tile colour follows the piece level, as in the game: Lv30 red, Lv20 orange (both sampled from the game);
-  // 10-19 purple and below blue follow the same ladder as war machine modules but are not confirmed.
-  const gearTier = lv => !Number.isFinite(Number(lv)) || lv == null ? 'x' : lv >= 30 ? 'r' : lv >= 20 ? 'o' : lv >= 10 ? 'p' : 'b';
+  // Gear tile colour follows the item's own quality (names.equipQ, from the game's EquipmentTable), as in the game:
+  // 6 gold, 5 red, 4 orange, 3 purple, 2 blue. A Lv30 piece can be red or gold, so the level bands (31+ gold,
+  // 21-30 red, 11-20 orange, else purple) are only the fallback when the quality is unknown.
+  const QUALITY_TIER = {6: 'g', 5: 'r', 4: 'o', 3: 'p', 2: 'b'};
+  const gearTier = (lv, quality) => QUALITY_TIER[quality] || (!Number.isFinite(Number(lv)) || lv == null ? 'x' : lv > 30 ? 'g' : lv > 20 ? 'r' : lv > 10 ? 'o' : 'p');
 
   // Hero portrait for an ultimate weapon (names.exh maps weapon id -> hero id).
   const exHero = (id, names) => {
@@ -148,7 +150,7 @@ const Server = (() => {
     if (kind === 'suit') {
       return [(extra.e || []).map(e => {
         const label = `${nameOf(names, 'equip', e[0]) || e[0]} Lv${e[1] ?? '?'} (${num(e[2])})`;
-        return tile('e', e[0], label, `gear gl${gearTier(e[1])}`, `Lv.${e[1] ?? '?'}`);
+        return tile('e', e[0], label, `gear gl${gearTier(e[1], nameOf(names, 'equipQ', e[0]))}`, `Lv.${e[1] ?? '?'}`);
       }).join(''), ''];
     }
     if (kind === 'hero') {
@@ -243,8 +245,9 @@ const Server = (() => {
   .sv-tile{position:relative;display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;border-radius:6px}
   .sv-tile .sv-ico{width:100%;height:100%;border:0;background:none;border-radius:6px}
   .sv-tile b{position:absolute;right:3px;bottom:2px;font:700 .58rem var(--mono);line-height:1;color:#fff;text-shadow:0 1px 2px #000,0 0 3px #000}
-  /* gear tile colour by piece level (sampled from the game's hero screen): Lv30 crimson, Lv20 orange */
+  /* gear tile colours (sampled from the game's Hero Equipment board): gold, red (crimson), orange, purple, blue; see gearTier */
   .sv-tile.gear{background:linear-gradient(160deg,#8a929f,#636b78);border:1px solid #aab1bd}
+  .sv-tile.glg{background:linear-gradient(160deg,#a57a4a,#7b5634);border-color:#c9a063}
   .sv-tile.glr{background:linear-gradient(160deg,#a74855,#813642);border-color:#c7677a}
   .sv-tile.glo{background:linear-gradient(160deg,#bf7657,#865443);border-color:#e8a07c}
   .sv-tile.glp{background:linear-gradient(160deg,#7f6496,#624f77);border-color:#a48bd0}
